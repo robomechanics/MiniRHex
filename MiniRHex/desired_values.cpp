@@ -1,6 +1,5 @@
 #include "desired_values.h"
 #include <math.h>
-#include <fstream>
 
 Vals get_desired_vals_internal(int t, Leg l){
   // Assume t has been adjusted for phasing
@@ -34,8 +33,10 @@ Vals get_desired_vals_internal(int t, Leg l){
 }
 
 Vals get_desired_vals(int t, Leg l) {
-  // Handles phasing and start time
-  int elapsed_time = t - l.startMillis;
-  t = fmodf(elapsed_time - l.phase * l.period, l.period);
-  return get_desired_vals_internal(t, l);
+  // Round the phase once. The first cycle then has the same timing as every later cycle.
+  const unsigned int elapsed = static_cast<unsigned int>(t) - static_cast<unsigned int>(l.startMillis);
+  const int delay_ms = lroundf(l.phase * l.period);
+  int cycle_time = static_cast<int>(elapsed % l.period) - delay_ms;
+  if (cycle_time < 0) cycle_time += l.period;
+  return get_desired_vals_internal(cycle_time, l);
 }

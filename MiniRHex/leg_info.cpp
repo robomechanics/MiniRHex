@@ -1,6 +1,5 @@
 #include "leg_info.h"
 #include "gait_parameters.h"
-#include <fstream>
 
 const int STAND = 0;
 const int WALK = 1;

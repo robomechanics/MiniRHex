@@ -2,7 +2,7 @@
 #include "desired_values.h"
 #include "pd_control.h"
 #include "gait_parameters.h"
-#include "param_storage.h"
+
 
 #include <DynamixelShield.h>
 #include <WiFiNINA.h>
@@ -45,8 +45,7 @@ void setup() {
   dxl.setPortProtocolVersion(2.0);                 // XL330 motors use protocol 2
   
   pinMode(LED_BUILTIN, OUTPUT);                    // setup LED
-  loadParams();                                    // load parameters from flash memory
-  updateGaitParams(walk_gait);                     // update walk gait with loaded parameters
+  updateGaitParams(walk_gait, dutyPercent, startBeat);
   int t_start = millis();
   for (int i = 1; i <= legs_active; i++) {         // legs stored at their index
     dxl.torqueOff(legs[i].id);
@@ -65,50 +64,6 @@ void setup() {
   }
 
   begin_wifi();
-}
-
-void jump_ready() {
-  int t_start = millis();
-  for (int i = 1; i <= legs_active; i++) {
-    legs[i].desired_theta = 90;
-    update_gait(i, STAND, t_start);
-  }
-  Serial.println("JUMP READY");
-}
-
-void jump() {
-
-  int t_start = millis();
-  while (millis() - t_start < 900) {
-    Serial.println(t_start - millis());
-    if (millis() - t_start > 0) {
-      dxl.setGoalVelocity(legs[1].id, 100, UNIT_PERCENT);
-      dxl.setGoalVelocity(legs[4].id, -100, UNIT_PERCENT);
-    }
-    if (millis() - t_start > 100) {
-      dxl.setGoalVelocity(legs[2].id, 100, UNIT_PERCENT);
-      dxl.setGoalVelocity(legs[5].id, -100, UNIT_PERCENT);
-    }
-    if (millis() - t_start > 190) {
-      dxl.setGoalVelocity(legs[3].id, 100, UNIT_PERCENT);
-      dxl.setGoalVelocity(legs[6].id, -100, UNIT_PERCENT);
-    }
-  }
-  for (int i = 1; i <= legs_active; i++) {
-    legs[i].desired_theta = 0;
-    update_gait(i, STAND, t_start);
-  }
-}
-
-void reset() {
-  for (int i=1; i<=legs_active; i++) {
-    dxl.reboot(legs[i].id);
-  }
-  delay(200);
-  for (int i=1; i<=legs_active; i++) {
-    dxl.setOperatingMode(legs[i].id, OP_VELOCITY);
-    dxl.torqueOn(legs[i].id);
-  }
 }
 
 int count = 0;
@@ -175,24 +130,6 @@ void loop() {
       case 'w': // forwards
         gait = WALK;
         break;
-      case 'a': // left
-        gait = LEFT;
-        break;
-      case 's': // reverse
-        gait = REVERSE;
-        break;
-      case 'd': // right
-        gait = RIGHT;
-        break;
-      case 'x': // prepare jump
-        jump_ready();
-        break;
-      case 'j': // jump
-        jump();
-        break;
-      case 'z': // reboot motors
-        reset();
-        break;
     }
 
     if (gait != -1) {
@@ -212,8 +149,8 @@ void loop() {
     if (legs[i].gait == STAND) { // standing or sitting
       desired_theta = legs[i].desired_theta;
       desired_vel = 0;
-      kp = params.kp_stand;
-      kd = params.kd_stand;
+      kp = 0.008f;     // MiniRHex standing gains
+      kd = 1.0f;
     } else { // walking, turning
       Vals v = get_desired_vals(millis(), legs[i]);
       desired_theta = v.global_theta;
