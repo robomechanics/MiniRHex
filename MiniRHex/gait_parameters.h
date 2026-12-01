@@ -13,7 +13,7 @@ struct Gait {
 };
 
 // Update gaits with the latest parameter values
-void updateGaitParams(Gait & gait, int dutyPercent, const int startBeat[6]);
+void updateGaitParams(Gait & gait);
 
 extern Gait walk_gait;
 

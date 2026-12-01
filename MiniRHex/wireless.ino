@@ -10,6 +10,7 @@ WiFiServer server(80);
 const int RED = 25;
 const int GREEN = 26;
 const int BLUE = 27;
+String gait_pattern = "tripod";
 
 void begin_wifi() {
   WiFiDrv::pinMode(GREEN, OUTPUT);
@@ -58,50 +59,64 @@ char update_wifi() {
     WiFiDrv::analogWrite(GREEN, 0);
     WiFiDrv::analogWrite(BLUE, 0);
   }
-  // Service one small piece per control loop so a slow browser cannot pause a leg.
-  static WiFiClient client;
-  static String line;
-  static unsigned long openedAt = 0;
-  static bool firstLine = true;
-  static char command = 0;
-  if (!client || !client.connected()) {
-    client = server.available();
-    if (!client) return 0;
-    line = "";
-    firstLine = true;
-    command = 0;
-    openedAt = millis();
-  }
-  if (millis() - openedAt > 2000) {
-    client.stop();
-    return 0;
-  }
-
-  for (int i = 0; i < 96 && client.available(); i++) {
-    char c = client.read();
-    if (c == '\n') {
-      if (firstLine) {
-        if (line == "POST /walk HTTP/1.1" || line == "POST /walk HTTP/1.0") command = 'w';
-        if (line == "POST /stop HTTP/1.1" || line == "POST /stop HTTP/1.0") command = 'q';
-        firstLine = false;
-      } else if (line.length() == 0) {
-        if (command) {
-          client.println("HTTP/1.1 303 See Other");
-          client.println("Location: /");
-          client.println("Connection: close");
-          client.println();
-        } else {
-          showClassControls(client);
+  WiFiClient client = server.available();   // listen for incoming clients
+  char output = 0;
+  if (client) {                             // if you get a client,
+    String currentLine = "";                // make a String to hold incoming data from the client
+    while (client.connected()) {            // loop while the client's connected
+      if (client.available()) {             // if there's bytes to read from the client,
+        char c = client.read();             // read a byte, then
+        if (c == '\n') {                    // if the byte is a newline character
+          if (currentLine.length() == 0) {  // empty line is end of http request
+            display_webpage(client, WEBPAGE);   // display the webpage
+            break;
+          }
+          if (currentLine.substring(0, 6) == "GET /?") {
+            int first = currentLine.indexOf("?") + 1;
+            int last = currentLine.indexOf(" ", first);
+            String message = currentLine.substring(first, last);
+            if (message.substring(0, 4) == "key=") {
+              output = message[4];
+            } else {
+              parseParams(message);
+              updateGaitParams(walk_gait);
+              for (int i = 1; i <= legs_active; i++) {
+                update_gait(i, legs[i].gait, legs[i].startMillis);
+              }
+            }
+          }
+          currentLine = "";
         }
-        client.stop();
-        return command;
+        else if (c != '\r') {
+          currentLine += c;
+        }
       }
-      line = "";
-    } else if (c != '\r' && line.length() < 160) {
-      line += c;
     }
+    client.stop();                    // close the connection
   }
-  return 0;
+  if (output == ' ') output = 'q';    // space is also e-stop
+  return (output);
+}
+
+void display_webpage(WiFiClient client, const char * webpage) {
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-type:text/html");
+  const char *lineStart = webpage;
+  const char *lineEnd = lineStart;
+  char buffer[256];
+  String line;
+  for (int i = 0; i < 1000; ++i) {
+    lineEnd = strchr(lineStart, '\n');
+    size_t lineLength = lineEnd ? (size_t)(lineEnd - lineStart) : strlen(lineStart);
+    lineLength = min(lineLength, sizeof(buffer) - 1);
+    strncpy(buffer, lineStart, lineLength);
+    buffer[lineLength] = '\0';
+    line = String(buffer);
+    subParams(line);
+    client.println(line);
+    if (!lineEnd) break;
+    lineStart = lineEnd + 1;
+  }
 }
 
 String get_ssid() {
