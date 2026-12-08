@@ -1,13 +1,7 @@
 #include "leg_info.h"
 #include "gait_parameters.h"
 
-const int STAND = 0;
-const int WALK = 1;
-const int LEFT = 2;
-const int REVERSE = 3;
-const int RIGHT = 4;
-
-void update_gait(int leg_index, int gait, int startMillis){
+void update_gait(int leg_index, Motion gait, uint32_t startMillis){
   const Gait & new_gait = walk_gait;
   legs[leg_index].gait = gait;
   legs[leg_index].sweep = new_gait.sweep[leg_index];
@@ -21,7 +15,7 @@ void update_gait(int leg_index, int gait, int startMillis){
   update_leg_trajectory(legs[leg_index], startMillis);
 }
 
-void update_leg_trajectory(Leg& l, int startTime){
+void update_leg_trajectory(Leg& l, uint32_t startTime){
   float ground_speed;
   float recovery_speed;
   int t_s = round(l.period * l.duty);

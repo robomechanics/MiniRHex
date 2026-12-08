@@ -2,6 +2,7 @@
 #define leg_info
 
 #include <math.h>
+#include <stdint.h>
 
 struct Leg {
   int id;               // Motor index
@@ -12,7 +13,7 @@ struct Leg {
   bool right_side;      // Negate output of right-side motors
 
   // Gait parameters
-  int startMillis;
+  uint32_t startMillis;
   float sweep;
   float down;
   int period;
@@ -29,18 +30,16 @@ struct Leg {
   float ts[5];          // Times at each keyframe (milliseconds)
 };
 
+// This order matches the five direction signs stored for each motor.
+enum Motion { STAND, WALK, LEFT, REVERSE, RIGHT };
+
 // Update gait parameters
-void update_gait(int leg_index, int gait, int startMillis);
+void update_gait(int leg_index, Motion gait, uint32_t startMillis);
 
 // Compute keyframes at each stage of the gait
-void update_leg_trajectory(Leg& l, int startTime);
+void update_leg_trajectory(Leg& l, uint32_t startTime);
 
 extern Leg legs[7];
 extern int num_gaits;
-extern const int STAND;
-extern const int WALK;
-extern const int LEFT;
-extern const int REVERSE;
-extern const int RIGHT;
 
 #endif

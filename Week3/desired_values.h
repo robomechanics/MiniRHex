@@ -9,6 +9,6 @@ struct Vals {
 };
 
 // Compute controller setpoints for a given leg at a specified clock time
-Vals get_desired_vals(int t, Leg l);
+Vals get_desired_vals(uint32_t t, Leg l);
 
 #endif

@@ -82,6 +82,7 @@ char update_wifi() {
     if (c == '\n') {
       if (firstLine) {
         if (line == "POST /walk HTTP/1.1" || line == "POST /walk HTTP/1.0") command = 'w';
+        if (line == "POST /course HTTP/1.1" || line == "POST /course HTTP/1.0") command = 'r';
         if (line == "POST /stop HTTP/1.1" || line == "POST /stop HTTP/1.0") command = 'q';
         firstLine = false;
       } else if (line.length() == 0) {

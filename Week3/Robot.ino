@@ -2,6 +2,7 @@
 #include "desired_values.h"
 #include "pd_control.h"
 #include "gait_parameters.h"
+#include "edit_checks.h"
 
 
 #include <DynamixelShield.h>
@@ -39,21 +40,62 @@ int voltage;        // Battery voltage
 int voltage_check;  // Motor voltage
 bool wifi;          // WiFi connection active
 
+size_t courseIndex = courseLength;  // One past the last row while in manual control.
+uint32_t stepStartedAt;
+
+void applyMotion(Motion motion, const GaitPattern &pattern, uint32_t now) {
+  updateGaitParams(walk_gait, pattern.dutyPercent, pattern.startBeat);
+  for (int i = 1; i <= legs_active; i++) {
+    update_gait(i, motion, now);
+  }
+}
+
+void startCourseStep(uint32_t now) {
+  stepStartedAt = now;
+  const CourseStep &step = course[courseIndex];
+  if (courseIndex > 0) {
+    // Consecutive rows can extend a walk without sending the feet back to beat zero.
+    const CourseStep &previous = course[courseIndex - 1];
+    if (step.motion == previous.motion && &step.pattern == &previous.pattern) return;
+  }
+  applyMotion(step.motion, step.pattern, now);
+}
+
+void updateMotion(char command, uint32_t now) {
+  const GaitPattern &manualGait = course[0].pattern;
+  if (command == 'q' || (shutdown && courseIndex < courseLength)) {
+    courseIndex = courseLength;
+    applyMotion(STAND, manualGait, now);
+  } else if (command == 'w' && !shutdown) {
+    courseIndex = courseLength;
+    applyMotion(WALK, manualGait, now);
+  } else if (courseIndex < courseLength) {
+    if (now - stepStartedAt < static_cast<uint32_t>(course[courseIndex].durationMs)) return;
+    ++courseIndex;
+    if (courseIndex == courseLength) {
+      applyMotion(STAND, manualGait, now);
+    } else {
+      startCourseStep(now);
+    }
+  } else if (command == 'r' && !shutdown) {
+    courseIndex = 0;
+    startCourseStep(now);
+  }
+}
+
 void setup() {
   Serial.begin(57600);                             // set the Serial Monitor to match this baud rate
   dxl.begin(57600);                                // 57600 is the default baud rate for XL330 motors
   dxl.setPortProtocolVersion(2.0);                 // XL330 motors use protocol 2
   
   pinMode(LED_BUILTIN, OUTPUT);                    // setup LED
-  updateGaitParams(walk_gait, dutyPercent, startBeat);
-  int t_start = millis();
+  applyMotion(STAND, course[0].pattern, millis());
   for (int i = 1; i <= legs_active; i++) {         // legs stored at their index
     dxl.torqueOff(legs[i].id);
     dxl.setOperatingMode(legs[i].id, OP_VELOCITY); // change servo to wheel mode
     dxl.writeControlTableItem(RETURN_DELAY_TIME, legs[i].id, 0);
     dxl.writeControlTableItem(VELOCITY_P_GAIN, legs[i].id, 40);
     dxl.torqueOn(legs[i].id);
-    update_gait(i, STAND, t_start);                // set initial gait parameters for each leg
   }
 
   sync_write_param.id_count = legs_active;         // set sync read/write motor IDs
@@ -114,31 +156,13 @@ void loop() {
     }
   }
 
-  // teleop control
-  if (Serial.available() || wifi) {
-    char a;
-    if (Serial.available()) {
-      a = (char)(Serial.read());
-    } else {
-      a = update_wifi();
-    }
-    int gait = -1;
-    switch (a) {
-      case 'q': // stand
-        gait = STAND;
-        break;
-      case 'w': // forwards
-        gait = WALK;
-        break;
-    }
-
-    if (gait != -1) {
-      int t_start = millis();
-      for (int i = 1; i <= legs_active; i++) {
-        update_gait(i, gait, t_start);
-      }
-    }
+  char command = 0;
+  if (Serial.available()) {
+    command = Serial.read();
+  } else if (wifi) {
+    command = update_wifi();
   }
+  updateMotion(command, millis());
 
   // Compute leg velocities
   sync_read_position();

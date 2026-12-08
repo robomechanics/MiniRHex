@@ -1,14 +1,24 @@
 #pragma once
 
-static_assert(dutyPercent >= 50 && dutyPercent <= 75,
-              "EDIT 1: Choose a duty percentage from 50 to 75.");
-static_assert(sizeof(startBeat) / sizeof(startBeat[0]) == 6,
-              "EDIT 2: Give one start beat for each of the six legs.");
+#include "course.h"
+
+constexpr size_t courseLength = sizeof(course) / sizeof(course[0]);
 
 constexpr bool validBeat(int beat) {
   return beat >= 0 && beat <= 5;
 }
-static_assert(validBeat(startBeat[0]) && validBeat(startBeat[1]) &&
-              validBeat(startBeat[2]) && validBeat(startBeat[3]) &&
-              validBeat(startBeat[4]) && validBeat(startBeat[5]),
-              "EDIT 2: Each start beat must be a whole number from 0 to 5.");
+
+constexpr bool validPattern(const GaitPattern &p) {
+  return p.dutyPercent >= 50 && p.dutyPercent <= 75 &&
+         validBeat(p.startBeat[0]) && validBeat(p.startBeat[1]) &&
+         validBeat(p.startBeat[2]) && validBeat(p.startBeat[3]) &&
+         validBeat(p.startBeat[4]) && validBeat(p.startBeat[5]);
+}
+
+constexpr bool validCourse(size_t i) {
+  return i == courseLength ||
+         (validPattern(course[i].pattern) && course[i].durationMs > 0 && validCourse(i + 1));
+}
+
+static_assert(courseLength > 0, "Add at least one row to the course.");
+static_assert(validCourse(0), "Check Course.ino. Each row needs duty 50 to 75, beats 0 to 5, and a positive time in ms.");
